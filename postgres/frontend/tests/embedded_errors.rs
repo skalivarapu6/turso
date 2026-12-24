@@ -179,6 +179,37 @@ fn unnamed_unique_violation_reports_generated_constraint_name() {
 }
 
 #[test]
+fn unique_violation_quotes_column_names() {
+    let (_io, conn) = pg_connection();
+    conn.execute(r#"CREATE TABLE t (id INT, "MyCol" INT, UNIQUE (id, "MyCol"))"#)
+        .unwrap();
+    conn.execute("INSERT INTO t VALUES (1, 2)").unwrap();
+    let e = exec_err(&conn, "INSERT INTO t VALUES (1, 2)");
+    assert_eq!(e.sqlstate, "23505");
+    let cv = constraint_violation(&e);
+    assert_eq!(
+        cv.detail.as_deref(),
+        Some(r#"Key (id, "MyCol")=(1, 2) already exists."#)
+    );
+}
+
+#[test]
+fn foreign_key_violation_quotes_column_names() {
+    let (_io, conn) = pg_connection();
+    conn.execute("CREATE TABLE t_parent (id INT PRIMARY KEY)")
+        .unwrap();
+    conn.execute(r#"CREATE TABLE t_child ("ParentID" INT REFERENCES t_parent(id))"#)
+        .unwrap();
+    let e = exec_err(&conn, "INSERT INTO t_child VALUES (99)");
+    assert_eq!(e.sqlstate, "23503");
+    let cv = constraint_violation(&e);
+    assert_eq!(
+        cv.detail.as_deref(),
+        Some(r#"Key ("ParentID")=(99) is not present in table "t_parent"."#)
+    );
+}
+
+#[test]
 fn foreign_key_violation_reports_structured_fields() {
     let (_io, conn) = pg_connection();
     conn.execute("CREATE TABLE t_parent (id INT PRIMARY KEY)")

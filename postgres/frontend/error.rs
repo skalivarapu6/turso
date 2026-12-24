@@ -3,6 +3,7 @@ use turso_core::{
     ConstraintKind, ConstraintViolation, DialectError, ForeignKeyViolation, LimboError, Value,
 };
 use turso_pg_catalog::errcodes::*;
+use turso_pg_parser::quote_identifier;
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -315,7 +316,12 @@ fn constraint_detail(violation: &ConstraintViolation) -> Option<String> {
     if violation.row_values {
         Some(format!("Failing row contains ({values})."))
     } else if !violation.values.is_empty() {
-        let columns = violation.column_names.join(", ");
+        let columns = violation
+            .column_names
+            .iter()
+            .map(|column| quote_identifier(column))
+            .collect::<Vec<_>>()
+            .join(", ");
 
         if let Some(ForeignKeyViolation::MissingParent { parent_table }) = &violation.foreign_key {
             Some(format!(
